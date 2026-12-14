@@ -76,6 +76,20 @@ class TestDependencyScanners(unittest.TestCase):
         )
         self.assertEqual([], scan_pyproject_text(toml_text, "pyproject.toml", target="3.13"))
 
+    def test_pyproject_requires_python_and_pydub_without_audioop_lts_no_tomllib(self):
+        from unittest.mock import patch
+        import pep594_check.scanner as scanner_mod
+
+        toml_text = (
+            '[project]\n'
+            'name = "demo"\n'
+            'requires-python = ">=3.9,<3.13"\n'
+            'dependencies = ["pydub>=0.25"]\n'
+        )
+        with patch.object(scanner_mod, "tomllib", None):
+            findings = scan_pyproject_text(toml_text, "pyproject.toml", target="3.13")
+        self.assertEqual(["requires-python", "pydub"], [f.module for f in findings])
+
     def test_requirements_flags_pdfminer_and_fuzzywuzzy(self):
         reqs = "# legacy\npdfminer==20191125\nfuzzywuzzy>=0.18\n"
         findings = scan_requirements_text(reqs, "requirements.txt", target="3.13")

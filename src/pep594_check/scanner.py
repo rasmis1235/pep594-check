@@ -274,6 +274,54 @@ def _check_dependency_names(
     return findings
 
 
+def _extract_pyproject_deps_fallback(text: str) -> List[Tuple[int, str]]:
+    """Extract PEP 621 dependencies when Python <3.11 lacks stdlib tomllib."""
+    dep_entries: List[Tuple[int, str]] = []
+    section = ""
+    in_list = False
+    list_buf: List[str] = []
+    list_start_line = 1
+
+    for idx, raw_line in enumerate(text.splitlines(), start=1):
+        stripped = raw_line.split("#", 1)[0].strip()
+        if not stripped:
+            continue
+        if stripped.startswith("[") and not in_list:
+            section = stripped.strip("[] ").lower()
+            continue
+
+        is_dep_line = (
+            section == "project" and stripped.startswith("dependencies")
+        ) or section == "project.optional-dependencies"
+
+        if in_list:
+            list_buf.append(stripped)
+            if "]" in stripped:
+                in_list = False
+                joined = " ".join(list_buf)
+                for q in re.findall(r"""(['"])([^'"]+)\1""", joined):
+                    m = REQ_NAME_RE.match(q[1])
+                    if m:
+                        dep_entries.append((list_start_line, m.group(1)))
+                list_buf = []
+            continue
+
+        if is_dep_line and "=" in stripped:
+            _, rhs = stripped.split("=", 1)
+            rhs = rhs.strip()
+            if "[" in rhs and "]" in rhs:
+                for q in re.findall(r"""(['"])([^'"]+)\1""", rhs):
+                    m = REQ_NAME_RE.match(q[1])
+                    if m:
+                        dep_entries.append((idx, m.group(1)))
+            elif "[" in rhs:
+                in_list = True
+                list_start_line = idx
+                list_buf = [rhs]
+
+    return dep_entries
+
+
 def scan_pyproject_text(text: str, rel_path: str, target: str = "3.13") -> List[Finding]:
     target_ver = SUPPORTED_TARGETS[target]
     findings: List[Finding] = []
@@ -309,6 +357,7 @@ def scan_pyproject_text(text: str, rel_path: str, target: str = "3.13") -> List[
         m = PYPROJECT_REQ_PY_RE.search(text)
         if m:
             findings.extend(_check_requires_python(rel_path, m.group(1), target_ver))
+        dep_entries.extend(_extract_pyproject_deps_fallback(text))
 
     findings.extend(_check_dependency_names(rel_path, dep_entries, target_ver))
     return findings
