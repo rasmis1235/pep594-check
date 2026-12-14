@@ -1,0 +1,7 @@
+- id: pep594-check
+  name: pep594-check
+  description: Check Python files for PEP 594 removed stdlib modules and 3.12-3.14 upgrade blockers
+  entry: pep594-check
+  language: python
+  types_or: [python, toml]
+  pass_filenames: true
