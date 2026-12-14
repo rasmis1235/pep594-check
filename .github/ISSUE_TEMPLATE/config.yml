@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Releases
+    url: https://github.com/rasmis1235/pep594-check/releases
+    about: Download tagged releases
